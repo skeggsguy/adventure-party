@@ -1,0 +1,16 @@
+#!/bin/sh
+# opencode-ap — the adventure-party edition of OpenCode.
+#
+# Installed by ./install.sh --split as ~/.local/bin/opencode-ap (a symlink to
+# this file). The party variant points OpenCode at its own config and state
+# dirs, so plain `opencode` stays raw; sessions and login stay shared — the
+# data dir (~/.local/share/opencode) follows neither XDG var.
+export XDG_CONFIG_HOME="$HOME/.config-ap"
+export XDG_STATE_HOME="$HOME/.local/state-ap"
+
+if [ ! -e "$HOME/.config-ap/opencode/opencode.jsonc" ]; then
+  echo "opencode-ap: ~/.config-ap/opencode/opencode.jsonc is missing — run ./install.sh --split" >&2
+  exit 1
+fi
+
+exec opencode "$@"
