@@ -5,8 +5,9 @@
 #
 #   ./install.sh               install / refresh the layout the marker names
 #   ./install.sh --split       split layout: the party lives in its own config
-#                              dir, the plain dir stays raw, and the
-#                              opencode-ap wrapper is installed
+#                              dir, the plain dir stays raw, the opencode-ap
+#                              wrapper is installed, and the party service
+#                              gets a port pin of its own
 #   ./install.sh --always-on   flat layout: the party rides the plain config
 #                              dir (today's behaviour)
 #   ./install.sh --no-check    same, without checking models against OpenCode
@@ -110,6 +111,48 @@ print("fragment rendered into", out)
 PYEOF
 }
 
+pin_split_service_port() {
+  # Pin an explicit service port in $DEST/service.json. Both variants derive
+  # the port from the shared data dir's runtime registration, so left alone
+  # the plain and AP services collide on one port (found in the field
+  # 2026-12-05). The config dir's service.json is the per-variant pin;
+  # opencode merges its password in beside it at service start. An existing
+  # pin is kept as-is: a re-run must not move a running service.
+  python3 - "$DEST/service.json" <<'PYEOF'
+import json, os, socket, sys
+
+path = sys.argv[1]
+
+def free(port):
+    s = socket.socket()
+    try:
+        s.bind(("127.0.0.1", port))
+        return True
+    except OSError:
+        return False
+    finally:
+        s.close()
+
+data = {}
+if os.path.exists(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {}
+if isinstance(data.get("port"), int):
+    sys.exit(0)
+port = next((p for p in range(49400, 49901) if free(p)), None)
+if port is None:
+    sys.exit("no free port in 49400-49900")
+data["port"] = port
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(data, f, indent=2)
+    f.write("\n")
+print("service port pinned:", port)
+PYEOF
+}
+
 detect_layout() {
   # Which layout does the marker name? The split marker is checked first:
   # after a --split, a bare run (a forgotten flag) must never re-pollute the
@@ -206,6 +249,15 @@ install_split() {
   mkdir -p "$BIN"
   link "$REPO/tools/opencode-ap" "$BIN"
 
+  # The service-port pin (see pin_split_service_port). A failure warns but
+  # does not abort: everything else about the install is sound, and the
+  # message says how to fix the port by hand.
+  if ! pin_split_service_port; then
+    echo "install.sh: warning: could not pin an opencode-ap service port;" >&2
+    echo "  the AP service may collide with the plain one — fix it with" >&2
+    echo "  'opencode-ap service set port <N>'" >&2
+  fi
+
   # The cutover: the plain dir stays raw.
   unparty_links "$BASE"
   strip_fragment "$BASE/AGENTS.md"
@@ -239,6 +291,8 @@ if [ "$UNINSTALL" = 1 ]; then
     done
     strip_fragment "$DEST/AGENTS.md"
     [ -f "$DEST/$MARKER" ] && unlink "$DEST/$MARKER"
+    # The port pin belongs to the variant that is going away.
+    [ -f "$DEST/service.json" ] && unlink "$DEST/service.json"
     unlink_link "$BIN/opencode-ap"
   else
     unparty_links "$FLAT"

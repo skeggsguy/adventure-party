@@ -7,6 +7,7 @@ add OPENCODE_BASE_CONFIG_DIR and OPENCODE_BIN_DIR, so every path the
 installer writes is a temp dir — no real home, no `opencode` binary needed.
 """
 
+import json
 import os
 import shutil
 import subprocess
@@ -261,7 +262,7 @@ class SplitInstallTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(set(os.listdir(self.dest)),
                          {"agents", "commands", "skills", "opencode.jsonc", "plugins",
-                          "node_modules", "AGENTS.md", self.MARKER})
+                          "node_modules", "AGENTS.md", "service.json", self.MARKER})
         for name in ("opencode.jsonc", "plugins", "node_modules"):
             self.assertEqual(os.readlink(os.path.join(self.dest, name)),
                              os.path.join(self.base, name),
@@ -337,6 +338,39 @@ class SplitInstallTests(unittest.TestCase):
         self.assertIn("TOP", base_agents)
         self.assertIn("TAIL", base_agents)
         self.assert_base_raw()
+
+    def test_split_pins_a_service_port_so_the_variants_do_not_collide(self):
+        # Both variants derive the service port from the shared data dir, so
+        # left alone the plain and AP services collide on one port — found in
+        # the field 2026-12-05, when the AP service timed out against the
+        # plain one. The split install must pin an explicit port: service.json
+        # in the config dir is the per-variant pin opencode reads.
+        self.make_base()
+        code, out, err = self.split_install("--split")
+        self.assertEqual(code, 0, err)
+        path = os.path.join(self.dest, "service.json")
+        self.assertTrue(os.path.exists(path),
+                        "the split install must pin a service port in %s" % path)
+        with open(path, encoding="utf-8") as f:
+            port = json.load(f)["port"]
+        self.assertIsInstance(port, int)
+        self.assertTrue(49400 <= port <= 49900,
+                        "pinned port %r is outside the installer's range" % port)
+
+    def test_a_rerun_keeps_the_pinned_service_port(self):
+        # A re-run must not move a running service's port, and the pin must
+        # merge into service.json, not clobber what opencode keeps beside it.
+        self.make_base()
+        self.write(os.path.join(self.dest, "service.json"),
+                   '{ "port": 42000, "password": "secret" }\n')
+        code, out, err = self.split_install("--split")
+        self.assertEqual(code, 0, err)
+        with open(os.path.join(self.dest, "service.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        self.assertEqual(data["port"], 42000,
+                         "a re-run must keep the existing pin, not rescan")
+        self.assertEqual(data["password"], "secret",
+                         "the pin merges into service.json, it does not replace it")
 
     def test_bare_rerun_refreshes_the_split(self):
         # Stickiness: with the split marker in place, a bare ./install.sh
@@ -452,6 +486,8 @@ class SplitInstallTests(unittest.TestCase):
         self.assertNotIn("BEGIN adventure-party",
                          read_text(os.path.join(self.dest, "AGENTS.md")))
         self.assertIsNone(self.marker())
+        self.assertFalse(os.path.lexists(os.path.join(self.dest, "service.json")),
+                         "uninstall removes the pinned service port")
         self.assertFalse(os.path.lexists(os.path.join(self.bin, "opencode-ap")))
         self.assert_base_raw()
 
