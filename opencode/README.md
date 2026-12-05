@@ -171,9 +171,11 @@ for it.
 
 The state dir is what keeps the two background services apart: each variant
 discovers only its own, and the party service gets its own port pin
-(`service.json` in its config dir) so the two never collide. One database
-and one login stay shared, so a session started in `opencode-ap` is visible
-to plain `opencode` and vice versa. `--split` writes a `layout: split`
+(`service.json` in its config dir) so the two never collide. Neither service
+needs a manual start: the first `opencode` or `opencode-ap` invocation starts
+its variant's service, and a later one restarts it if it ever dies. One
+database and one login stay shared, so a session started in `opencode-ap` is
+visible to plain `opencode` and vice versa. `--split` writes a `layout: split`
 marker into the party's config dir, and a bare `./install.sh` refreshes
 whichever layout the marker names — a forgotten flag never re-pollutes the
 plain config.
