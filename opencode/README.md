@@ -6,7 +6,8 @@ V2 — the OpenCode edition of [Adventure Party](https://github.com/skeggsguy/ad
 agents, commands, skills, `AGENTS.md`, and model **variants** for reasoning
 effort. No plugin needed — everything is markdown plus an installer that
 stamps each role's model into the agent files and symlinks the party into
-`~/.config/opencode/`.
+your config: either riding plain `opencode`, or (the split layout) in its
+own `opencode-ap` variant, so raw sessions stay party-free.
 
 You bring the quest; the party ships it: **Session Zero** (the
 `session-zero` skill) to talk it through, **plan mode** (`/plan`) to write it down, **fighter → cleric**
@@ -82,7 +83,7 @@ to use the model's own default. A key that isn't one of the six roles is an
 error, so typos don't pass silently. Then apply it:
 
 ```sh
-./install.sh && opencode service restart
+./install.sh && opencode-ap service restart  # flat layout: opencode service restart
 ```
 
 ### Effort
@@ -132,31 +133,68 @@ for it.
 
 1. **Connect OpenRouter** (one-time): in the TUI run `/connect`, pick
    OpenRouter, paste your API key.
-2. **Install the party:**
+2. **Install the party** — pick one layout:
    ```sh
-   git clone https://github.com/skeggsguy/adventure-party && cd adventure-party/opencode && ./install.sh
+   git clone https://github.com/skeggsguy/adventure-party
+   cd adventure-party/opencode
+   ./install.sh --split   # recommended: the party rides `opencode-ap`; plain `opencode` stays raw
    ```
-   This renders each role's model from `party-models.jsonc` (plus your
-   `.local`) into `.generated/`, checks them against OpenCode's model list,
-   symlinks the rendered agents and commands and the `skills/` into
-   `~/.config/opencode/` (or `$OPENCODE_CONFIG_DIR`), and adds the party
-   block to `~/.config/opencode/AGENTS.md` between `adventure-party`
-   markers (your file, your other rules untouched).
+   For the flat layout — the party rides plain `opencode` — run
+   `./install.sh` instead (the fresh-install default; it symlinks the party
+   into `~/.config/opencode/`, or `$OPENCODE_CONFIG_DIR`, and adds the party
+   block to that `AGENTS.md` between `adventure-party` markers — your file,
+   your other rules untouched). Both layouts render each role's model from
+   `party-models.jsonc` (plus your `.local`) into `.generated/` and check
+   them against OpenCode's model list. `--split` installs the party into
+   `~/.config-ap/opencode` and puts an `opencode-ap` wrapper in
+   `~/.local/bin`; your plain `~/.config/opencode/` stays raw — no party
+   agents, commands or skills in it.
 3. **Optional:** copy what you want from `opencode.example.jsonc` into your
    `~/.config/opencode/opencode.jsonc` (session default and helper models).
-4. If OpenCode was already running: `opencode service restart`.
-5. **Check:** `/agents` lists `fighter`, `cleric`, `wizard`; `/plan`,
-   `/party`, `/long-rest` are offered.
+   The split layout shares that one file — and `plugins/`, `node_modules/`
+   — with the party variant, so models, permissions and MCP config stay one
+   copy.
+4. If OpenCode was already running: `opencode service restart` — and
+   `opencode-ap service restart` for the split layout's service.
+5. **Check:** run `opencode-ap` (flat: `opencode`) — `/agents` lists
+   `fighter`, `cleric`, `wizard`; `/plan`, `/party`, `/long-rest` are
+   offered.
+
+### The split layout's directories
+
+| What | Plain `opencode` | `opencode-ap` |
+| --- | --- | --- |
+| Config dir | `~/.config/opencode` | `~/.config-ap/opencode` |
+| Service state | `~/.local/state/opencode` | `~/.local/state-ap/opencode` |
+| Sessions + login | shared `~/.local/share/opencode` | the same |
+| Party agents/commands/skills | absent | present |
+
+The state dir is what keeps the two background services apart: each variant
+discovers only its own, and the party service gets its own port pin
+(`service.json` in its config dir) so the two never collide. Neither service
+needs a manual start: the first `opencode` or `opencode-ap` invocation starts
+its variant's service, and a later one restarts it if it ever dies. One
+database and one login stay shared, so a session started in `opencode-ap` is
+visible to plain `opencode` and vice versa. `--split` writes a `layout: split`
+marker into the party's config dir, and a bare `./install.sh` refreshes
+whichever layout the marker names — a forgotten flag never re-pollutes the
+plain config.
 
 **Updating and editing.** After a `git pull`, or after editing a models file
-or anything in `agents/` or `commands/`, run `./install.sh` again, then
-`opencode service restart`. The installed agents and commands are generated
-copies, so edits to the sources reach OpenCode only through the installer,
-and OpenCode picks up new files live but not edited ones. Skills are linked
-directly; an edited skill needs only the restart.
+or anything in `agents/` or `commands/`, run `./install.sh` again — it
+refreshes whichever layout the marker names — then restart the service you
+use: `opencode-ap service restart` for the split layout, `opencode service
+restart` for flat. The installed agents and commands are generated copies,
+so edits to the sources reach OpenCode only through the installer, and
+OpenCode picks up new files live but not edited ones. Skills are linked
+directly; an edited skill needs only the restart. The split layout renders
+`AGENTS.md` too: an edit to your plain `AGENTS.md` needs an `./install.sh`
+re-run to reach the party variant.
 
-**Removing.** `./install.sh --uninstall` removes the links and the
-`AGENTS.md` block, and leaves the clone as it is.
+**Removing.** `./install.sh --uninstall` removes the layout the marker
+names — in the split layout, the party links, the shared symlinks, the
+`opencode-ap` wrapper, its port pin and the `AGENTS.md` block — and leaves
+the clone as it is.
 
 ## A quest, start to finish
 
@@ -215,6 +253,7 @@ skills/party-run/   skills/session-zero/
 AGENTS.fragment.md  install.sh
 party-models.jsonc  opencode.example.jsonc
 tools/party_models.py   (the renderer install.sh runs)
+tools/opencode-ap       (the wrapper --split installs into your bin dir)
 tests/                  python3 -m unittest discover tests
 .generated/             (rendered by install.sh; git ignores it)
 ```

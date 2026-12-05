@@ -1,6 +1,27 @@
 # Decisions
 Why A over B, ~2 lines each, newest first. Choice — rejected <alternative>, because <why>.
 
+## 2026-12-05 — Split via XDG config + state dirs; the data dir stays shared
+`opencode-ap` moves `XDG_CONFIG_HOME` to `~/.config-ap` and `XDG_STATE_HOME` to `~/.local/state-ap`, so the variants get separate configs and service registrations while `~/.local/share/opencode` (sessions db, auth.json) stays one copy — rejected a fully isolated variant, because one session list and one login are the point of the split; the shared-db write gate (both variants running at once) is the accepted price, and it passed.
+
+## 2026-12-05 — The party variant is a wrapper executable, not a shell function
+`install.sh --split` links `tools/opencode-ap` into `~/.local/bin`: two XDG exports, a missing-config error naming the fix, `exec opencode "$@"` — rejected a shell function or alias, because other shells and harnesses never see those; an executable on PATH works everywhere.
+
+## 2026-12-05 — Layout stickiness lives in the installer's marker file
+`--split` and `--always-on` write `layout: split|flat` into `.adventure-party` in the target config dir; a bare `./install.sh` refreshes whichever layout the marker names, flat staying the fresh-install default — rejected requiring a flag on every run, because a forgotten flag silently re-pollutes the raw config dir, the one thing the split exists to prevent.
+
+## 2026-12-05 — The split layout pins its own service port
+`install.sh --split` writes the first free port in 49400-49900 into `<dest>/service.json` — the config dir's file is the per-variant pin; the state dir's `service.json` is runtime registration. Kept as-is on re-runs (merged, not clobbered — opencode keeps a password beside it), removed on uninstall — rejected leaving the port auto-derived, because both variants derive it from the shared data dir and collide on one (the AP service timed out against the plain one, found in the field); rejected isolating the data dir, because sharing is the point. Pinned by the split tests.
+
+## 2026-12-05 — Session default is the local daily driver; MiMo keeps the planner and wizard seats
+Root `model` and `agents.build.model` in the shared config move to `local/qwen4-35b-a3b` (the QWEN4-PLAN of 2026-12-04 made it the daily library) — rejected MiMo, which keeps `/plan`'s planner seat and the wizard's, because the session default rides every raw session and the local server is free; helpers stay on Haiku. Switching the local library means updating the root model too, since it names a specific model ID.
+
+## 2026-12-04 — /party, fighter and long-rest on local/qwen4-35b-a3b (high by default; #medium and #fast = low, #deep = xhigh); Inkling kept to flip back
+QWEN4-PLAN step 7 (~/dev/ai): Qwen4-35B-A3B is the daily library; its template has off/low/high/xhigh and no medium, so `#medium` rides low (Tom's call) — rejected mapping medium to high, because Tom wanted the lighter step to stay lighter. No image modality key: none is known for OpenCode v2's schema. Live files edited: `~/.config/opencode/opencode.jsonc` (backup `.bak-20261204`) and adventure-party's gitignored `party-models.local.jsonc`, rendered by `./install.sh`; checked with `opencode run -m local/qwen4-35b-a3b#fast` editing a scratch file. Recorded in the retired opencode-ap clone (branch `party/qwen4`); migrated here 2026-12-05.
+
+## 2026-11-23 — /party and fighter on local/inkling (high by default, #medium variant); Qwen kept to flip back
+INKLING-PLAN step 7: `local/inkling` carries `reasoningEffort: high` as its own setting (plus `#medium`, and Tom's `#fast`/`#deep`); `party-models.local.jsonc` points guide and fighter at it — rejected the Guide's low-effort alias for Inkling, because the plan sets the party to high and a request's `reasoning_effort` overrides the server's medium default (server-common merge, read in source). Live files edited, not this retired repo: `~/.config/opencode/opencode.jsonc` (backup `.bak-20261123`) and adventure-party's gitignored `party-models.local.jsonc` (was guide `local/qwen-guide`, fighter `local/qwen-flash-next#deep`), rendered with `tools/party_models.py`; takes effect at `opencode service restart`. Recorded in the retired opencode-ap clone (branch `party/inkling`); migrated here 2026-12-05.
+
 ## 2026-11-06 — Publish as an `opencode/` folder on adventure-party's main
 The port ships inside `skeggsguy/adventure-party` under `opencode/` (root LICENSE covers it; the plugin README links to it) — rejected a side branch, because visitors and clones only see `main` and a never-merged branch drifts from the shared protocol; rejected a separate repo, because one protocol in one place is less upkeep and each version advertises the other.
 

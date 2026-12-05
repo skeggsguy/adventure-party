@@ -55,9 +55,13 @@ class ReadmeTests(unittest.TestCase):
     def test_no_personal_paths(self):
         with open(README, encoding="utf-8") as f:
             text = f.read()
-        for needle in ("~/dev/", "/Users/", "opencode-ap"):
+        # "opencode-ap" used to be banned here (the retired clone's name); it
+        # is now a shipped command name, so the ban narrows to the old repo
+        # references, which must not creep back into the README.
+        for needle in ("~/dev/", "/Users/", "dev/opencode-ap", "skeggsguy/opencode-ap"):
             self.assertFalse(needle in text,
-                             "README.md is read by strangers; no personal paths (%r)" % needle)
+                             "README.md is read by strangers; no personal paths or "
+                             "old-repo references (%r)" % needle)
 
 
 class ExampleConfigTests(unittest.TestCase):
